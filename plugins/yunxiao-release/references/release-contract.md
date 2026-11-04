@@ -82,6 +82,7 @@
 ```
 
 - 自动发布：`branch` 配合 `promote-branch` 与后续 `webhook` 或 `pipeline` 步骤；待发布的远端源分支使用 MR 配置的 `targetBranch`。
+- 仅合并提测：环境项声明 `mode: "merge-only"`，`branch` 使用固定分支名或 `{ "pattern": "^(?:dev|feature)/(.*)$", "replacement": "release/$1" }`，`steps` 只含一个 `promote-branch`。目标不存在时必须配置远端 `baseBranch`，不推断创建基线。预检展示实际分支、当前源提交和创建基线，随后在临时 detached worktree 中合并当前 HEAD、非强制推送并验证远端提交，成功或失败均清理。不修改当前开发分支或文件，不触发构建；仅支持单仓 `deploy-environment`。
 - 手动发布：`branch` 为 `null`，使用 `manual-link` 步骤；只返回人工发布入口，不执行 Git、流水线或 webhook。
 - `deploy-environment` 与 `yunxiao-release fat-flow` 共用 Planner 和 Pipeline Executor；前者生成单仓计划，后者生成多仓计划。一个环境不能同时配置 `pipeline` 与 `webhook`。
 - 所有 URL 只允许 HTTP(S)。每次只发布一个环境，不根据 `fat`、`uat`、`production` 等名称猜测模式。
@@ -91,7 +92,7 @@
 
 `feishuId` 是可选成员字段，与 `displayName`、`userId` 存放在同一个用户级或项目级成员 JSON 中。项目 `localConfigFile` 中存在该值时优先，否则读取用户级 `member.json`；未配置不报错。身份配置更新必须保留已有 `feishuId`，日志和最终输出不得显示该值。
 
-用户明确要求发布具体自动测试环境时，先以 `--dry-run` 预检并展示全部副作用，预检通过后直接执行，不再要求确认；未明确环境且无法唯一匹配时只询问一次环境选择。执行时要求干净工作区，把配置的远端源分支普通合入当前分支，再从远端测试分支创建临时 detached worktree，普通合入当前 HEAD，非强制推送并验证远端提交后触发配置的 pipeline 或 webhook。成功或失败均强制清理 worktree；清理失败必须报告残留路径。触发失败不回滚已经推送的测试分支。
+用户明确要求发布具体自动测试环境时，先以 `--dry-run` 预检并展示全部副作用，预检通过后直接执行，不再要求确认；未明确环境且无法唯一匹配时只询问一次环境选择。所有自动模式均要求干净工作区。pipeline/webhook 模式把配置的远端源分支普通合入当前分支，再从远端测试分支创建临时 detached worktree，普通合入当前 HEAD，非强制推送并验证远端提交后触发配置的 pipeline 或 webhook。成功或失败均强制清理 worktree；清理失败必须报告残留路径。触发失败不回滚已经推送的测试分支。
 
 用户要求“发版”“上线”“发布线上”等操作且意图是正式环境时，必须先按当前 Git、MR 和远端状态完成或重新核验合并前准备，再返回生产环境 `manual-link`；合并前准备未完成时停止。对应 `environments` 项缺失时，只完成合并前准备并说明未配置生产发布入口，不执行环境发布脚本，也不要求补充配置。不得仅凭上述词语猜测用户要发布正式环境还是测试环境。
 

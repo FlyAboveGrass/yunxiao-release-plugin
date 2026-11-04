@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { assertGlobalDefaultScope, readGlobalConfigFiles, readGlobalProjectConfig } from './global-config.mjs';
+import { normalizeBranchRule } from './environment-branch.mjs';
 import { normalizePipelineStage, pipelineStages } from './release-step-schema.mjs';
 
 const projectConfigPath = '.agents/yunxiao-release.json';
@@ -270,18 +271,28 @@ const normalizeExecution = (value, requiredStages) => {
   };
 };
 
+// 环境模式显式声明；仅合并模式不允许混入构建或人工入口步骤。
 const normalizeEnvironments = (value) => {
   if (!isObject(value)) fail('environments 必须是对象');
   return Object.fromEntries(Object.entries(value).map(([name, environment]) => {
     if (!isObject(environment) || !Array.isArray(environment.steps)) fail(`environments.${name} 配置无效`);
-    const branch = environment.branch ?? null;
-    if (branch !== null && (typeof branch !== 'string' || !branch.trim())) fail(`environments.${name}.branch 无效`);
+    const mergeOnly = environment.mode === 'merge-only';
+    if (environment.mode !== undefined && !mergeOnly) fail(`environments.${name}.mode 不支持: ${environment.mode}`);
+    const branch = mergeOnly ? normalizeBranchRule(environment.branch, `environments.${name}.branch`) : environment.branch ?? null;
+    if (!mergeOnly && branch !== null && (typeof branch !== 'string' || !branch.trim())) fail(`environments.${name}.branch 无效`);
+    if (environment.baseBranch !== undefined && (!mergeOnly || typeof environment.baseBranch !== 'string' || !environment.baseBranch.trim())) {
+      fail(`environments.${name}.baseBranch 仅支持 merge-only 的非空分支名`);
+    }
     const steps = environment.steps.map((step, index) => normalizeStep(step, `environments.${name}.steps[${index}]`));
     if (steps.some(({ type }) => type === 'pipeline') && steps.some(({ type }) => type === 'webhook')) {
       fail(`environments.${name} 不能同时配置 pipeline 和 webhook`);
     }
+    if (mergeOnly && (steps.length !== 1 || steps[0].type !== 'promote-branch')) {
+      fail(`environments.${name} 的 merge-only 模式只允许一个 promote-branch 步骤`);
+    }
     return [name, {
-      branch: typeof branch === 'string' ? branch.trim() : null,
+      ...(mergeOnly ? { mode: 'merge-only', ...(environment.baseBranch ? { baseBranch: environment.baseBranch.trim() } : {}) } : {}),
+      branch: typeof branch === 'string' ? branch.trim() : branch,
       steps,
     }];
   }));
@@ -348,6 +359,50 @@ const buildProfile = ({ project, repositoryKey, defaults, repositoryConfig }) =>
     environments,
     execution,
   };
+};
+
+// 校验所有仓库并累积错误，避免修完一项后才发现下一项配置无效。
+export const validateGlobalConfiguration = (defaults, repositories) => {
+  if (!isObject(defaults)) fail('全局默认配置必须是对象');
+  if (!isObject(repositories)) fail('全局 repositories 必须是对象');
+  assertGlobalDefaultScope(defaults);
+  const errors = [];
+  const nonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0;
+  if (!nonEmptyString(defaults.organizationId)) errors.push('defaults.organizationId 必须是非空字符串');
+  for (const field of ['localConfigFile', 'runtimeFile', 'commentsFile']) {
+    if (!nonEmptyString(defaults[field])) errors.push(`defaults.${field} 必须是非空字符串`);
+  }
+  if (defaults.releaseExecution !== undefined) {
+    try { normalizeExecution(defaults.releaseExecution, pipelineStages); }
+    catch (error) { errors.push(`defaults.releaseExecution: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  for (const [repositoryKey, repositoryConfig] of Object.entries(repositories)) {
+    if (!repositoryKey || !isObject(repositoryConfig)) {
+      errors.push(`${repositoryKey || '<empty>'}: 仓库配置必须是对象`);
+      continue;
+    }
+    try {
+      const raw = { ...defaults, ...withoutMissingValues(repositoryConfig) };
+      if (!['ask', 'fixed'].includes(raw.reviewerMode)) fail('reviewerMode 只允许 ask 或 fixed');
+      if (!Array.isArray(raw.reviewerUserIds) || raw.reviewerUserIds.some((id) => !nonEmptyString(id))) {
+        fail('reviewerUserIds 必须是非空字符串数组');
+      }
+      if (new Set(raw.reviewerUserIds).size !== raw.reviewerUserIds.length) fail('reviewerUserIds 不能重复');
+      if (!Array.isArray(raw.validationCommands) || raw.validationCommands.length === 0
+        || raw.validationCommands.some((command) => !nonEmptyString(command))) {
+        fail('validationCommands 必须是非空字符串数组');
+      }
+      if (raw.commitMessagePattern !== undefined) {
+        if (typeof raw.commitMessagePattern !== 'string') fail('commitMessagePattern 必须是字符串');
+        new RegExp(raw.commitMessagePattern);
+      }
+      buildProfile({ project: repositoryKey.split('/').at(-1), repositoryKey, defaults, repositoryConfig });
+    } catch (error) {
+      errors.push(`${repositoryKey}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (errors.length) fail(`全局配置校验失败:\n- ${errors.join('\n- ')}`);
+  return { repositoryCount: Object.keys(repositories).length };
 };
 
 export const resolveReleaseConfiguration = (rootDir, env = process.env) => {

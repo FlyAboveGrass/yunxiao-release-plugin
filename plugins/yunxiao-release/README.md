@@ -198,6 +198,8 @@ MR/环境分支、提交规则、流水线和 Client 触发条件均是仓库数
 
 `yunxiao-release fat-flow` 和单仓库环境发布共用同一套 `environments` 配置、Environment Release Planner 与 Pipeline Executor。`pipeline` 步骤通过 `stage` 表示 `frontend-client-deploy`、`backend-client-package` 或 `backend-server-deploy`，通过可选 `when.changedPaths` 表示路径触发条件；插件不再维护独立的前后端识别规则。旧 `projects.json` 中的 `fatFlow` 及仓库 `projectType`、`fatTargetBranch`、`clientDetection` 仅作为向后兼容输入，由 Release Configuration module 转换为同一计划；新的拆分全局配置禁止这些旧字段。插件包不携带真实项目名、分支或流水线 ID。
 
+`deploy-environment` 支持环境 `mode: "merge-only"`：通过临时 Worktree 合并当前 HEAD 并推送固定或正则替换后的目标分支，目标不存在时使用显式 `baseBranch`，保持当前开发工作区不变。配置示例见 [配置字段](references/configuration-fields.md#仅合并代码提测)。该模式只支持单仓库。
+
 `deploy-environment` 可执行单仓库 `promote-branch + pipeline`、`promote-branch + webhook`，或返回 `manual-link`；`yunxiao-release fat-flow` 使用同一 Planner 与 Pipeline Executor 编排多仓库。一个环境不能同时配置 `pipeline` 与 `webhook`。
 
 推荐使用配置 Skill 生成，内容如下：

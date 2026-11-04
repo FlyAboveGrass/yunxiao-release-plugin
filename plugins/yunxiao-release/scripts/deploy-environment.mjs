@@ -7,6 +7,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { readUserMember } from './configure-member.mjs';
+import { resolveEnvironmentBranch } from './environment-branch.mjs';
 import { planEnvironmentRelease } from './environment-release-planner.mjs';
 import { resolveReleaseConfiguration } from './release-configuration.mjs';
 import { pipelineStages } from './release-step-schema.mjs';
@@ -55,11 +56,12 @@ const validateRemote = (rootDir, remoteName) => {
   if (!remotes.includes(remoteName)) fail(`Git remote 不存在: ${remoteName}`);
 };
 
-const getRemoteBranchSha = (rootDir, remoteName, branch) => {
+const getRemoteBranchSha = (rootDir, remoteName, branch, { allowMissing = false } = {}) => {
   const ref = `refs/heads/${branch}`;
   const line = runGit(rootDir, ['ls-remote', '--heads', remoteName, ref]).stdout
     .split(/\r?\n/)
     .find((item) => item.endsWith(`\t${ref}`));
+  if (!line && allowMissing) return null;
   if (!line) fail(`远端分支不存在: ${remoteName}/${branch}`);
   return line.split(/\s+/)[0];
 };
@@ -92,6 +94,26 @@ const resolveFeishuId = (rootDir, localConfigFile, env) => {
   return normalizeFeishuId(userMember?.feishuId);
 };
 
+// 仅合并模式只读取当前 HEAD；目标不存在时必须显式提供远端创建基线。
+const planMergeOnly = (rootDir, profile, configured, environment, sourceBranch) => {
+  const remoteName = profile.repository.remoteName;
+  const targetBranch = resolveEnvironmentBranch(configured.branch, sourceBranch);
+  validateBranch(rootDir, targetBranch, '测试目标分支');
+  if (targetBranch === sourceBranch) fail('当前分支不能是测试目标分支');
+  const targetExists = Boolean(getRemoteBranchSha(rootDir, remoteName, targetBranch, { allowMissing: true }));
+  if (configured.baseBranch) validateBranch(rootDir, configured.baseBranch, '创建基线分支');
+  if (!targetExists) {
+    if (!configured.baseBranch) fail(`远端目标分支 ${targetBranch} 不存在，必须配置 baseBranch`);
+    getRemoteBranchSha(rootDir, remoteName, configured.baseBranch);
+  }
+  return {
+    mode: 'merge-only', environment, remoteName, sourceBranch, targetBranch,
+    sourceCommit: runGit(rootDir, ['rev-parse', 'HEAD']).stdout,
+    targetExists,
+    ...(configured.baseBranch ? { baseBranch: configured.baseBranch } : {}),
+  };
+};
+
 // 手动环境只解析发布入口；自动环境额外验证仓库、当前分支和远端分支。
 export const planEnvironmentDeployment = (rootArgument, environment, env = process.env) => {
   const rootDir = realpathSync(resolve(rootArgument));
@@ -108,6 +130,7 @@ export const planEnvironmentDeployment = (rootArgument, environment, env = proce
   const sourceBranch = runGit(rootDir, ['symbolic-ref', '--quiet', '--short', 'HEAD'], { allowFailure: true }).stdout;
   if (!sourceBranch) fail('自动发布不支持 detached HEAD');
   validateRemote(rootDir, profile.repository.remoteName);
+  if (configured.mode === 'merge-only') return planMergeOnly(rootDir, profile, configured, environment, sourceBranch);
   [sourceBranch, profile.mergeRequest.targetBranch, configured.branch].forEach((branch) => validateBranch(rootDir, branch, '分支'));
   if (sourceBranch === profile.mergeRequest.targetBranch || sourceBranch === configured.branch) {
     fail('当前分支不能是 MR 目标分支或测试目标分支');
@@ -215,25 +238,27 @@ const executePipelinePlan = (plan, temporaryRoot) => {
   if (result.status !== 0) fail(`流水线执行失败，退出码 ${result.status ?? 1}`);
 };
 
-// release 合入当前分支后，在隔离 worktree 更新测试分支；任何结果都尝试清理临时目录。
+// 仅合并模式直接隔离合并 HEAD；流水线模式先同步源分支。所有结果均清理临时目录。
 export const deployEnvironment = async (rootArgument, environment, options = {}) => {
   const rootDir = realpathSync(resolve(rootArgument));
   const env = options.env ?? process.env;
   const plan = planEnvironmentDeployment(rootDir, environment, env);
   if (plan.mode === 'manual') return plan;
   const profile = resolveReleaseConfiguration(rootDir, env);
-  const feishuId = resolveFeishuId(rootDir, profile.storage.localConfigFile, env);
-  fetchBranch(rootDir, plan.remoteName, plan.releaseBranch);
-  fetchBranch(rootDir, plan.remoteName, plan.targetBranch);
-  mergeRelease(rootDir, plan.remoteName, plan.releaseBranch);
-  const sourceCommit = runGit(rootDir, ['rev-parse', 'HEAD']).stdout;
+  const mergeOnly = plan.mode === 'merge-only';
+  const feishuId = mergeOnly ? undefined : resolveFeishuId(rootDir, profile.storage.localConfigFile, env);
+  const worktreeBranch = mergeOnly && !plan.targetExists ? plan.baseBranch : plan.targetBranch;
+  if (!mergeOnly) fetchBranch(rootDir, plan.remoteName, plan.releaseBranch);
+  fetchBranch(rootDir, plan.remoteName, worktreeBranch);
+  if (!mergeOnly) mergeRelease(rootDir, plan.remoteName, plan.releaseBranch);
+  const sourceCommit = mergeOnly ? plan.sourceCommit : runGit(rootDir, ['rev-parse', 'HEAD']).stdout;
   const temporaryRoot = mkdtempSync(resolve(tmpdir(), 'yunxiao-release-deploy-'));
   const worktreePath = resolve(temporaryRoot, 'worktree');
   let worktreeAdded = false;
   let operationError = null;
   let targetCommit;
   try {
-    runGit(rootDir, ['worktree', 'add', '--detach', worktreePath, `refs/remotes/${plan.remoteName}/${plan.targetBranch}`]);
+    runGit(rootDir, ['worktree', 'add', '--detach', worktreePath, `refs/remotes/${plan.remoteName}/${worktreeBranch}`]);
     worktreeAdded = true;
     runGit(worktreePath, ['merge', '--no-edit', sourceCommit]);
     targetCommit = runGit(worktreePath, ['rev-parse', 'HEAD']).stdout;
@@ -247,7 +272,7 @@ export const deployEnvironment = async (rootArgument, environment, options = {})
       if (plan.mode === 'automatic-pipeline') {
         const runtimePlan = withFeishuId(plan.pipelinePlan, feishuId);
         (options.executePipelinePlan ?? executePipelinePlan)(runtimePlan, temporaryRoot);
-      } else {
+      } else if (plan.mode === 'automatic-webhook') {
         await triggerWebhook(plan.hookUrl, feishuId, plan.targetBranch, options.fetchImpl ?? fetch);
       }
     } catch (error) {
@@ -266,7 +291,8 @@ export const deployEnvironment = async (rootArgument, environment, options = {})
     ...plan,
     sourceCommit,
     targetCommit,
-    ...(plan.mode === 'automatic-pipeline' ? { pipelineTriggered: true } : { webhookTriggered: true }),
+    ...(plan.mode === 'automatic-pipeline' ? { pipelineTriggered: true } : {}),
+    ...(plan.mode === 'automatic-webhook' ? { webhookTriggered: true } : {}),
   };
 };
 

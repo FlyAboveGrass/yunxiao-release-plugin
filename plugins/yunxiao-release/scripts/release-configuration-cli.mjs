@@ -50,6 +50,7 @@ const needsClient = (profile, repo, branch, environment) => {
   return changed.stdout.split(/\r?\n/).some((path) => step.when.changedPaths.some((prefix) => path.startsWith(prefix)));
 };
 
+// 配置查询供多仓脚本使用；隔离合并模式必须通过单仓执行器预检与执行。
 const main = () => {
   const { command, options } = parseArgs(process.argv.slice(2));
   const profile = readProfile(options);
@@ -57,6 +58,9 @@ const main = () => {
   if (command === 'get') {
     const field = options['--field'];
     if (field === 'environment.branch') {
+      if (profile.environments[environment]?.mode === 'merge-only') {
+        throw new Error('merge-only 环境请使用 deploy-environment 单仓发布');
+      }
       console.log(profile.environments[environment]?.branch ?? '');
       return;
     }

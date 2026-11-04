@@ -12,6 +12,7 @@ import {
   resolveLegacyGlobalConfigPath,
   resolveGlobalRepositoriesPath,
 } from './global-config.mjs';
+import { validateGlobalConfiguration } from './release-configuration.mjs';
 
 const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
 
@@ -78,7 +79,8 @@ const main = async () => {
   const command = process.argv[2] ?? '--init';
   if (command === '--check') {
     const config = readGlobalConfigFiles();
-    console.log(JSON.stringify({ source: config.source, defaultFieldCount: Object.keys(config.defaults).length, repositoryCount: Object.keys(config.repositories).length }));
+    const validation = validateGlobalConfiguration(config.defaults, config.repositories);
+    console.log(JSON.stringify({ valid: true, source: config.source, defaultFieldCount: Object.keys(config.defaults).length, ...validation }));
     return;
   }
   if (command === '--init') {

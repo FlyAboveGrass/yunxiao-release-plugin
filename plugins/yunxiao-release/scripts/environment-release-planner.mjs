@@ -10,6 +10,7 @@ const matchesCondition = (when, changedFiles) => {
   return true;
 };
 
+// 根据环境步骤生成可执行阶段；不支持的隔离模式在任何 Git 操作前报告。
 export const planEnvironmentRelease = ({ environment, repositories, allowedStepTypes = null }) => {
   if (!environment) throw new Error('缺少发布环境');
   if (!Array.isArray(repositories) || repositories.length === 0) throw new Error('至少需要一个仓库');
@@ -21,6 +22,11 @@ export const planEnvironmentRelease = ({ environment, repositories, allowedStepT
     const configured = profile.environments?.[environment];
     if (!configured) {
       unresolved.push(`项目 ${profile.project} 未配置环境 ${environment}`);
+      continue;
+    }
+    // 多仓执行器会修改当前分支，不可用于要求隔离执行的仅合并模式。
+    if (configured.mode === 'merge-only') {
+      unresolved.push(`项目 ${profile.project} 的 merge-only 环境请使用 deploy-environment 单仓发布`);
       continue;
     }
     for (const issue of configured.issues ?? []) {

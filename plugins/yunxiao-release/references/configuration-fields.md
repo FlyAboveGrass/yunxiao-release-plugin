@@ -50,7 +50,7 @@
 
 ## `environments`
 
-环境名没有内置枚举。`fat`、`uat`、`production` 和其他名称均由配置决定。
+环境名没有内置枚举。`fat`、`uat`、`production` 和其他名称均由配置决定。发布命令通过 `--environment fat` 或 `--environment uat` 选择 `environments` 的键；流水线参数 `params.envs.envName` 是独立业务参数，必须分别填写项目流水线约定的值，不能用同一个 `default` 替代环境区分。
 
 ```json
 {
@@ -72,14 +72,48 @@
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `branch` | string\|null | 自动发布的环境目标分支；纯人工入口为 `null` |
+| `branch` | string\|object\|null | 环境目标分支；`merge-only` 还支持 `{ pattern, replacement }` 正则规则；纯人工入口为 `null` |
 | `steps` | object[] | 按顺序声明的环境动作 |
+| `mode` | string | 可选；`merge-only` 表示仅隔离合并与推送；不填时保持原有发布行为 |
+| `baseBranch` | string | 仅 `merge-only` 使用，远端目标分支不存在时必须提供的远端创建基线 |
+
+### 仅合并代码提测
+
+在 `environments` 的环境项设置 `mode: "merge-only"`，`steps` 只允许一个 `promote-branch`。固定分支示例：
+
+```json
+{
+  "fat": {
+    "mode": "merge-only",
+    "branch": "fat",
+    "baseBranch": "main",
+    "steps": [{ "type": "promote-branch" }]
+  }
+}
+```
+
+正则替换分支示例：
+
+```json
+{
+  "fat": {
+    "mode": "merge-only",
+    "branch": { "pattern": "^(?:dev|feature)/(.*)$", "replacement": "release/$1" },
+    "baseBranch": "main",
+    "steps": [{ "type": "promote-branch" }]
+  }
+}
+```
+
+`dev/xxx` 或 `feature/xxx` 得到 `release/xxx`；将 `replacement` 改为 `$1` 得到 `xxx`。`pattern` 是不带 `/.../` 定界符的 JavaScript 正则，`replacement` 使用 JavaScript 替换语法。未匹配、结果无效或结果与当前分支相同时停止。
+
+远端目标分支已存在时以它为起点；不存在时从显式配置的远端 `baseBranch` 创建。示例中的 `main` 必须换成项目确认的基线；插件不推断默认分支，也不使用同名本地分支覆盖远端。合并在临时 detached worktree 中完成，推送创建或更新远端目标分支，不保留本地目标分支。该模式不修改当前开发 HEAD 或文件、不触发流水线或 webhook，只发布已提交代码，仍要求工作区干净。成功与失败均清理 worktree；冲突或推送失败时停止并报告。仅支持单仓 `deploy-environment`，多仓编排会拒绝执行。
 
 ## Step 字段
 
 ### `promote-branch`
 
-将 MR 目标分支合入环境分支并非强制推送。
+在环境分支合入当前发布代码并非强制推送。pipeline/webhook 模式先把 MR 目标分支合入当前分支；`merge-only` 模式直接在隔离 worktree 合入当前 HEAD。
 
 ```json
 { "type": "promote-branch" }

@@ -52,6 +52,29 @@ const common = {
   validationCommands: ['git diff --check'],
 };
 
+// 全局仓库项和完整项目配置均保留仅合并模式，不要求流水线执行参数。
+for (const useProject of [false, true]) {
+  const environment = {
+    mode: 'merge-only',
+    branch: { pattern: '^(?:dev|feature)/(.*)$', replacement: 'release/$1' },
+    baseBranch: 'main',
+    steps: [{ type: 'promote-branch' }],
+  };
+  const repository = { ...common, environments: { fat: environment } };
+  const fixture = createFixture({
+    defaults: { organizationId: 'org-1' },
+    repository,
+    ...(useProject ? { project: repository } : {}),
+  });
+  try {
+    const profile = resolveReleaseConfiguration(fixture.repositoryRoot, fixture.env);
+    assert.deepEqual(profile.environments.fat, environment);
+    assert.deepEqual(profile.execution, {});
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+}
+
 {
   const fixture = createFixture({
     defaults: { organizationId: 'org-1' },

@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 
 import { normalizeRemoteUrl, readGlobalProjectConfig, resolveGlobalDefaultsPath, resolveGlobalRepositoriesPath } from './global-config.mjs';
 import { applyGlobalConfig, initializeGlobalConfig } from './configure-global.mjs';
+import { validateGlobalConfiguration } from './release-configuration.mjs';
 import { readProjectConfig } from './release-state.mjs';
 
 const root = mkdtempSync(resolve(tmpdir(), 'yunxiao-global-config-'));
@@ -90,6 +91,18 @@ const projectConfig = {
   commentsFile: '.agents/runtime/yunxiao-release-comments.md', validationCommands: ['git diff --check'],
   testDeployments: [{ environment: 'fat', targetBranch: 'fat/fat', hookUrl: 'https://example.com/hook' }],
 };
+const validationDefaults = {
+  organizationId: 'org-1',
+  localConfigFile: '.agents/yunxiao-release.local.json',
+  runtimeFile: '.agents/runtime/yunxiao-release-mr.json',
+  commentsFile: '.agents/runtime/yunxiao-release-comments.md',
+};
+assert.deepEqual(validateGlobalConfiguration(validationDefaults, {
+  'codeup.aliyun.com/example/service': projectConfig,
+}), { repositoryCount: 1 });
+assert.throws(() => validateGlobalConfiguration(validationDefaults, {
+  'codeup.aliyun.com/example/service': { repositoryId: 'repo-1' },
+}), /全局配置校验失败/);
 writeFileSync(resolve(root, '.agents/yunxiao-release.json'), `${JSON.stringify(projectConfig)}\n`);
 assert.equal(readProjectConfig(root, env).targetBranch, 'release');
 assert.equal(readProjectConfig(root, env).repositoryId, 'repo-1');
