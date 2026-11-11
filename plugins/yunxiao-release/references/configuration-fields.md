@@ -41,7 +41,7 @@
 | `runtimeFile` | string | 条件必填 | 项目内相对路径；可由全局默认提供 |
 | `commentsFile` | string | 条件必填 | 项目内相对路径；可由全局默认提供 |
 | `validationCommands` | string[] | 是 | 创建 MR 和合并前准备执行的非空命令列表 |
-| `commitMessagePattern` | string | 否 | Git 提交信息正则规则 |
+| `commitMessagePattern` | string | 否 | Git 提交信息正则规则；未配置或为空时，FAT 发布跳过提交信息校验 |
 | `environments` | object | 否 | 以环境名为键的发布配置 |
 | `releaseExecution` | object | 否 | 项目文件需要脱离全局配置独立工作时提供；同一次多仓发布中必须完全一致 |
 

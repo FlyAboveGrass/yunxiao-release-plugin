@@ -139,7 +139,7 @@ load_project_settings() {
   SCRIPT_STEP="load_project_settings"
   SCRIPT_TARGET_BRANCH="$(node "$CONFIG_HELPER" get --repo "$SCRIPT_REPO" --environment fat --field environment.branch)" || fail "读取 FAT 目标分支失败"
   SCRIPT_REMOTE_NAME="$(node "$CONFIG_HELPER" get --repo "$SCRIPT_REPO" --field repository.remoteName)" || fail "读取 Git remote 失败"
-  SCRIPT_COMMIT_PATTERN="$(node "$CONFIG_HELPER" get --repo "$SCRIPT_REPO" --field git.commitMessagePattern)" || fail "读取提交规则失败"
+  SCRIPT_COMMIT_PATTERN="$(node "$CONFIG_HELPER" get --repo "$SCRIPT_REPO" --field git.commitMessagePattern --default '')" || fail "读取提交规则失败"
 }
 
 # 脚本只接管“已干净仓库”的固定流程，未提交改动交给上层 skill 判断。
@@ -177,6 +177,12 @@ validate_source_branch_commits() {
   local commit_id
 
   SCRIPT_STEP="validate_source_branch_commits"
+
+  # 提交规则可选；未配置时直接继续 Git 同步流程。
+  if [[ -z "$SCRIPT_COMMIT_PATTERN" ]]; then
+    log_info "未配置提交规则，跳过源分支提交信息校验"
+    return
+  fi
 
   if git -C "$SCRIPT_REPO" ls-remote --exit-code --heads "$SCRIPT_REMOTE_NAME" "$SCRIPT_BRANCH" >/dev/null 2>&1; then
     commit_range="${SCRIPT_REMOTE_NAME}/${SCRIPT_BRANCH}..${SCRIPT_BRANCH}"
@@ -227,6 +233,12 @@ validate_target_branch_commits() {
   local commit_id
 
   SCRIPT_STEP="validate_target_branch_commits"
+
+  # 与源分支保持一致，仅在显式配置规则时校验待推送提交。
+  if [[ -z "$SCRIPT_COMMIT_PATTERN" ]]; then
+    log_info "未配置提交规则，跳过目标分支提交信息校验"
+    return
+  fi
 
   if git -C "$SCRIPT_REPO" ls-remote --exit-code --heads "$SCRIPT_REMOTE_NAME" "$SCRIPT_TARGET_BRANCH" >/dev/null 2>&1; then
     commit_list="$(git -C "$SCRIPT_REPO" rev-list "${SCRIPT_REMOTE_NAME}/${SCRIPT_TARGET_BRANCH}..${SCRIPT_TARGET_BRANCH}")"

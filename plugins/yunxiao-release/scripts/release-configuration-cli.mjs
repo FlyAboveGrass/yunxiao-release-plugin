@@ -21,11 +21,15 @@ const readProfile = (options) => {
   throw new Error('必须提供 --repo 或 --project');
 };
 
-const readField = (profile, field, environment) => {
+// 仅字段缺失时使用显式默认值，配置解析错误仍交给调用方处理。
+const readField = (profile, field, environment, defaultValue) => {
   let value = field === 'environment' ? profile.environments[environment] : profile;
   const path = field === 'environment' ? [] : field.split('.');
   for (const part of path) {
-    if (!part || !value || typeof value !== 'object' || !(part in value)) throw new Error(`配置缺少字段: ${field}`);
+    if (!part || !value || typeof value !== 'object' || !(part in value)) {
+      if (defaultValue !== undefined) return defaultValue;
+      throw new Error(`配置缺少字段: ${field}`);
+    }
     value = value[part];
   }
   return value;
@@ -64,7 +68,7 @@ const main = () => {
       console.log(profile.environments[environment]?.branch ?? '');
       return;
     }
-    const value = readField(profile, field, environment);
+    const value = readField(profile, field, environment, options['--default']);
     console.log(typeof value === 'object' ? JSON.stringify(value) : value);
     return;
   }
