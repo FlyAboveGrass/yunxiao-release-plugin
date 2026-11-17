@@ -251,7 +251,7 @@ npx github:FlyAboveGrass/yunxiao-release-plugin token --check
 | 01 | 配置项目 | `$yunxiao-release:yunxiao-release-01-configure` | `/yunxiao-release:yunxiao-release-01-configure` | 初始化或检查项目配置、成员身份、MCP 认证和评审人。 |
 | 02 | 云效 MR 创建 | `$yunxiao-release:yunxiao-release-02-prepare-mr` | `/yunxiao-release:yunxiao-release-02-prepare-mr` | 验证当前分支并创建 MR；已有开启中 MR 时停止。 |
 | 03 | 同步评论 | `$yunxiao-release:yunxiao-release-03-sync-comments` | `/yunxiao-release:yunxiao-release-03-sync-comments` | 完整同步当前 MR 的全局评论、行内评论和回复。 |
-| 04 | 处理评论 | `$yunxiao-release:yunxiao-release-04-fix-review-comments` | `/yunxiao-release:yunxiao-release-04-fix-review-comments` | 分析并处理当前 MR 的未解决评论。 |
+| 04 | 处理评论 | `$yunxiao-release:yunxiao-release-04-fix-review-comments` | `/yunxiao-release:yunxiao-release-04-fix-review-comments` | 分析未解决评论，修复、推送并回复；不解决评论。 |
 | 05 | 云效 MR 合并前准备 | `$yunxiao-release:yunxiao-release-05-finalize` | `/yunxiao-release:yunxiao-release-05-finalize` | 按配置更新版本号、发版资料，验证并在必要时推送到同一 MR，等待人工合并。 |
 | — | 单仓库环境发布 | `$yunxiao-release:yunxiao-release-deploy-environment` | `/yunxiao-release:yunxiao-release-deploy-environment` | 发布当前单个仓库到指定环境，或返回其生产环境人工发布入口。 |
 | — | 多仓库 FAT 发布 | `$yunxiao-release:yunxiao-release-deploy-multi-repository` | `/yunxiao-release:yunxiao-release-deploy-multi-repository` | 编排两个及以上仓库的分支推进及前后端 FAT 流水线。 |
