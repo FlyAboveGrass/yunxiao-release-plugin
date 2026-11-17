@@ -74,6 +74,21 @@ const run = () => {
   assert.equal(spawnSync('git', ['check-ignore', '.agents/yunxiao-release.local.json'], { cwd: ignoredAgentsRoot }).status, 0);
   assert.equal(spawnSync('git', ['check-ignore', '.agents/runtime/state.json'], { cwd: ignoredAgentsRoot }).status, 0);
 
+  const globalConfiguredRoot = mkdtempSync(resolve(tmpdir(), 'yunxiao-release-global-configured-'));
+  const globalConfigHome = resolve(globalConfiguredRoot, 'config');
+  mkdirSync(resolve(globalConfigHome, 'yunxiao-release'), { recursive: true });
+  execFileSync('git', ['init'], { cwd: globalConfiguredRoot, stdio: 'ignore' });
+  execFileSync('git', ['remote', 'add', 'origin', 'git@codeup.aliyun.com:example/global-configured.git'], { cwd: globalConfiguredRoot });
+  writeFileSync(resolve(globalConfigHome, 'yunxiao-release/global-defaults.json'), JSON.stringify({ schemaVersion: 1 }));
+  writeFileSync(resolve(globalConfigHome, 'yunxiao-release/global-repositories.json'), JSON.stringify({
+    schemaVersion: 1,
+    repositories: { 'codeup.aliyun.com/example/global-configured': { repositoryId: 'repo-1' } },
+  }));
+  const globalEnv = { ...process.env, HOME: globalConfiguredRoot, XDG_CONFIG_HOME: globalConfigHome };
+  assert.equal(configureProject(globalConfiguredRoot, globalEnv), null);
+  assert.equal(existsSync(resolve(globalConfiguredRoot, '.agents/yunxiao-release.json')), false);
+  assert.equal(spawnSync('git', ['check-ignore', '.agents/yunxiao-release.local.json'], { cwd: globalConfiguredRoot }).status, 0);
+
   const legacyRoot = mkdtempSync(resolve(tmpdir(), 'yunxiao-release-legacy-ignore-'));
   execFileSync('git', ['init'], { cwd: legacyRoot, stdio: 'ignore' });
   writeFileSync(
@@ -198,6 +213,7 @@ const run = () => {
   rmSync(conflictRoot, { recursive: true, force: true });
   rmSync(legacyRoot, { recursive: true, force: true });
   rmSync(ignoredAgentsRoot, { recursive: true, force: true });
+  rmSync(globalConfiguredRoot, { recursive: true, force: true });
   rmSync(simpleRoot, { recursive: true, force: true });
   rmSync(rootDir, { recursive: true, force: true });
   console.log('configure self-test passed');

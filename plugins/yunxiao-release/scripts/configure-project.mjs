@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readGlobalProjectConfig } from './global-config.mjs';
 
 const legacyPrivatePaths = {
   localConfigFile: '.codex/yunxiao-release.local.json',
@@ -134,11 +135,19 @@ const getLegacyMigrations = (rootDir, existing, config) => {
 };
 
 // 无参数生成可直接编辑的共享配置；已有配置只补默认字段，避免覆盖用户值。
-export const configureProject = (rootDir) => {
+export const configureProject = (rootDir, env = process.env) => {
   const configPath = resolve(rootDir, projectConfigPath);
   const legacyConfigPath = resolve(rootDir, legacyProjectConfigPath);
   if (existsSync(configPath) && existsSync(legacyConfigPath)) {
     throw new Error('新旧项目共享配置同时存在，请确认保留哪一份后重试');
+  }
+  // 已登记在用户级全局仓库配置中的项目直接复用全局来源，不再新增项目共享文件。
+  if (!existsSync(configPath) && !existsSync(legacyConfigPath)) {
+    const global = readGlobalProjectConfig(rootDir, env);
+    if (global.repositoryKey) {
+      configurePrivatePaths(rootDir);
+      return null;
+    }
   }
   const sourcePath = existsSync(configPath) ? configPath : legacyConfigPath;
   const existing = existsSync(sourcePath) ? JSON.parse(readFileSync(sourcePath, 'utf8')) : {};
@@ -185,7 +194,9 @@ const main = () => {
     return;
   }
   if (process.argv.length > 2) throw new Error('configure-project 仅接受 --ignore-only');
-  console.log(`项目配置已写入 ${configureProject(process.cwd())}`);
+  const filePath = configureProject(process.cwd());
+  if (filePath) console.log(`项目配置已写入 ${filePath}`);
+  else console.log('当前仓库已配置在全局仓库配置中，跳过创建项目配置文件');
 };
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
