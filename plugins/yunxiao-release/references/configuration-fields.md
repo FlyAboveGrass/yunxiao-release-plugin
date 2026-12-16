@@ -7,10 +7,10 @@
 | 来源 | 路径 | 作用 |
 |---|---|---|
 | 全局默认 | `${XDG_CONFIG_HOME:-$HOME/.config}/yunxiao-release/global-defaults.json` | 跨仓库一致的组织、存储路径和执行参数 |
-| 全局仓库 | `${XDG_CONFIG_HOME:-$HOME/.config}/yunxiao-release/global-repositories.json` | 没有项目配置时使用的完整仓库配置 |
-| 项目配置 | `.agents/yunxiao-release.json` | 存在时完整替换该仓库的全局仓库配置 |
+| 全局仓库 | `${XDG_CONFIG_HOME:-$HOME/.config}/yunxiao-release/global-repositories.json` | 没有项目配置时使用的完整仓库配置；项目配置缺省 `environments` 时也作为 `environments` 整块回退来源 |
+| 项目配置 | `.agents/yunxiao-release.json` | 存在时优先于该仓库的全局仓库配置（缺省 `environments` 时仅 `environments` 整块回退全局同仓库项） |
 
-解析规则是 `全局默认 + (项目配置或全局仓库配置)`。项目配置与全局仓库配置不会逐字段或递归合并；项目文件一旦存在，就必须能作为完整仓库配置独立使用。对象和数组也不做深合并。
+解析规则是 `全局默认 + (项目配置或全局仓库配置)`。项目配置存在时其余字段必须自包含，仅当未声明 `environments`（且无旧版项目级 `testDeployments` / `fatFlow` 覆盖）时，整块回退读取全局同仓库项的 `environments`；项目配置显式声明 `environments` 时完全以项目配置为准。项目配置与全局仓库配置以及 `environments` 内部都不做逐字段或递归合并，对象和数组也不做深合并。
 
 ## 全局默认字段
 
@@ -42,7 +42,7 @@
 | `commentsFile` | string | 条件必填 | 项目内相对路径；可由全局默认提供 |
 | `validationCommands` | string[] | 是 | 创建 MR 和合并前准备执行的非空命令列表 |
 | `commitMessagePattern` | string | 否 | Git 提交信息正则规则；未配置或为空时，FAT 发布跳过提交信息校验 |
-| `environments` | object | 否 | 以环境名为键的发布配置 |
+| `environments` | object | 否 | 以环境名为键的发布配置；项目配置缺省时整块回退全局同仓库项（不合并） |
 | `releaseExecution` | object | 否 | 项目文件需要脱离全局配置独立工作时提供；同一次多仓发布中必须完全一致 |
 
 `repositoryId` 缺失不阻止只使用 Git 和流水线的 FAT 发布，但创建、查询或维护 MR 前必须解析成功。

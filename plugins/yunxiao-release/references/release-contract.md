@@ -10,7 +10,7 @@
 | 全局默认配置 | `${XDG_CONFIG_HOME:-$HOME/.config}/yunxiao-release/global-defaults.json` | 仅跨仓库一致的组织级、存储和执行默认值；不含任何仓库差异字段 |
 | 全局仓库配置 | `${XDG_CONFIG_HOME:-$HOME/.config}/yunxiao-release/global-repositories.json` | 按标准化 Git remote 区分仓库配置 |
 
-项目 `.agents/yunxiao-release.json` 存在时，它完整替换当前仓库的全局仓库项；不存在时才使用全局仓库项。最终配置为“全局默认 + 选中的完整仓库配置”，项目配置与全局仓库配置不逐字段或递归合并。
+项目 `.agents/yunxiao-release.json` 存在时优先使用项目配置；仅当项目配置未声明 `environments`（且无旧版项目级环境覆盖）时，整块回退读取全局同仓库项的 `environments`；项目文件不存在时使用全局仓库项。最终配置为“全局默认 + 选中的仓库配置”，项目配置与全局仓库配置以及 `environments` 内部均不逐字段或递归合并。
 | 用户级 Token | `${XDG_CONFIG_HOME:-$HOME/.config}/yunxiao-release/credentials.env` | 固定凭据来源；权限 `600` |
 | MR 运行状态 | `.agents/runtime/yunxiao-release-mr.json` | 忽略；Codex 与 Claude Code 共用 |
 | 评论处理文档 | `.agents/runtime/yunxiao-release-comments.md` | 忽略；Codex 与 Claude Code 共用 |
@@ -50,7 +50,7 @@
 | `runtimeFile` | `.agents/runtime/yunxiao-release-mr.json` | 项目内共享 MR 状态路径，必须被 Git 忽略 |
 | `commentsFile` | `.agents/runtime/yunxiao-release-comments.md` | 项目内共享评论记录路径，必须被 Git 忽略 |
 | `validationCommands` | 无，配置必填 | 项目规则和 CI 的最低验证命令，必须是非空数组；执行前完整展示并纳入对应流程的一次总确认 |
-| `environments` | `{}` | 统一环境发布配置；每个环境声明目标分支和有序步骤 |
+| `environments` | `{}` | 统一环境发布配置；每个环境声明目标分支和有序步骤；项目配置缺省时整块回退全局同仓库项（不合并） |
 | `testDeployments` | `[]` | 已发布旧格式；兼容读取后转换为 `environments` |
 
 全局默认配置不得包含 `repositoryId`、remote、分支、评审人、版本与公告文件、验证命令或环境发布步骤。这些字段即使在多个仓库中当前相同，也必须显式登记到仓库项或项目配置，避免默认合并掩盖仓库差异。

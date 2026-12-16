@@ -10,7 +10,7 @@ description: 初始化、更新或检查任意 Git 项目的云效发版配置�
 ## 流程
 
 1. 确认当前目录是 Git 仓库，读取 remote 和适用的项目规则。项目尚无共享配置且当前仓库已命中用户级全局仓库配置时，直接复用全局来源，不创建 `.agents/yunxiao-release.json`；只有未命中全局仓库配置时，才询问本仓库使用“随仓库提交的完整项目配置”还是“用户级全局仓库配置”。不要同时新建两份。用户可提供任意当前会话能够读取的格式，配置流程负责规范化。
-2. 读取项目共享配置、用户级 `global-defaults.json`、`global-repositories.json` 和当前 Git remote。项目共享配置存在时完整使用它并忽略该仓库的全局仓库项；项目文件不存在时使用全局仓库项。最终配置是“全局默认 + 选中的完整仓库配置”，两种仓库来源不逐字段或递归合并。全局默认配置只允许跨仓库一致的组织级、存储和执行字段，禁止写入仓库 ID、remote、分支、评审人、发版文件、验证命令或环境步骤；插件不补组织或项目策略默认值。
+2. 读取项目共享配置、用户级 `global-defaults.json`、`global-repositories.json` 和当前 Git remote。项目共享配置存在时优先使用它；仅在项目配置未声明 `environments`（且无旧版项目级环境覆盖）时，整块回退读取该仓库全局仓库项的 `environments`；项目文件不存在时使用全局仓库项。最终配置是“全局默认 + 选中的仓库配置”，两种仓库来源及 `environments` 内部均不逐字段或递归合并。全局默认配置只允许跨仓库一致的组织级、存储和执行字段，禁止写入仓库 ID、remote、分支、评审人、发版文件、验证命令或环境步骤；插件不补组织或项目策略默认值。
 3. 全局文件缺失、不完整，或用户要求导入配置时，先询问是否配置全局信息。用户可提供任意当前会话可读取的文件、目录、JSON、YAML、Markdown 表格或普通文本；读取后规范化为 `defaults` 和 `repositories`，不得要求用户转换格式。未同意配置时继续检查当前项目，并把全局缺失列入最终结果。
 4. 确认当前会话真实存在云效官方 MCP 工具，并读取其 Schema。
 5. 缺少 `organizationId` 时调用 `get_current_organization_info` 和 `get_user_organizations`。已有 `repositoryId` 时直接使用并核验；缺失时从标准化 remote 提取完整仓库路径，用 `get_repository` 精确核实。当前来源是全局仓库配置时，通过 `migrate-global-config.mjs --repository-key <标准化 remote> --resolve-repository-ids --apply` 只持久化当前全局仓库项；当前来源是项目配置时，写回完整项目配置，不创建同仓库的全局项。不得从 remote 猜 ID，也不得在后续流程重复查询已经持久化的有效 ID。

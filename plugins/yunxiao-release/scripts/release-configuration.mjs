@@ -405,6 +405,16 @@ export const validateGlobalConfiguration = (defaults, repositories) => {
   return { repositoryCount: Object.keys(repositories).length };
 };
 
+// 项目配置未声明 environments 且无旧版项目级环境覆盖时，整块回退全局同仓库的 environments。
+const resolveProjectRepositoryConfig = (projectConfig, globalRepositoryConfig, defaults) => {
+  const hasProjectLegacyEnvironment = projectConfig.testDeployments !== undefined
+    || (isObject(defaults.fatFlow) && typeof projectConfig.fatTargetBranch === 'string' && projectConfig.fatTargetBranch.length > 0);
+  if (projectConfig.environments !== undefined || hasProjectLegacyEnvironment) return projectConfig;
+  if (!isObject(globalRepositoryConfig) || globalRepositoryConfig.environments === undefined) return projectConfig;
+  return { ...projectConfig, environments: globalRepositoryConfig.environments };
+};
+
+// 解析仓库有效配置：优先项目配置，缺省 environments 时整块回退全局同仓库项；仍不做环境内合并。
 export const resolveReleaseConfiguration = (rootDir, env = process.env) => {
   const projectSource = readProjectConfigFile(rootDir);
   const projectConfig = projectSource.config;
@@ -413,9 +423,12 @@ export const resolveReleaseConfiguration = (rootDir, env = process.env) => {
   const global = remoteName && remoteName !== initial.remoteName
     ? readGlobalProjectConfig(rootDir, env, remoteName)
     : initial;
+  const globalRepositoryConfig = global.repositoryKey && Object.hasOwn(global.repositories, global.repositoryKey)
+    ? global.repositories[global.repositoryKey]
+    : null;
   const repositoryConfig = projectSource.exists
-    ? projectConfig
-    : (global.repositoryKey ? global.repositories[global.repositoryKey] ?? {} : {});
+    ? resolveProjectRepositoryConfig(projectConfig, globalRepositoryConfig, global.defaults)
+    : (globalRepositoryConfig ?? {});
   const project = (global.repositoryKey ?? rootDir).split('/').at(-1);
   return buildProfile({
     project,

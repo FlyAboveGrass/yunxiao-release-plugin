@@ -49,7 +49,7 @@ npx github:FlyAboveGrass/yunxiao-release-plugin configure
 
 ## 项目配置
 
-仓库配置按完整来源二选一：项目 `.agents/yunxiao-release.json` 存在时完整使用项目配置并忽略该仓库的全局仓库项；项目文件不存在时使用全局仓库配置。最终配置是“全局默认 + 选中的完整仓库配置”，项目配置与全局仓库配置不逐字段或递归合并。全局默认只允许组织级、存储路径和执行参数等真正可跨仓库复用的字段；仓库 ID、分支、评审人、验证命令和环境发布步骤必须放在完整仓库配置中。
+仓库配置以项目配置优先：项目 `.agents/yunxiao-release.json` 存在时使用项目配置，项目文件不存在时使用全局仓库配置；仅当项目配置缺省 `environments`（且无旧版项目级环境覆盖）时，整块回退读取全局同仓库项的 `environments`，其余项目字段仍以项目配置为准。最终配置是“全局默认 + 选中的仓库配置”，项目配置与全局仓库配置以及 `environments` 内部都不做逐字段或递归合并。全局默认只允许组织级、存储路径和执行参数等真正可跨仓库复用的字段；仓库 ID、分支、评审人、验证命令和环境发布步骤必须放在仓库配置中。
 
 完整字段、类型、替换规则和兼容格式见 [`references/configuration-fields.md`](references/configuration-fields.md)。
 
@@ -182,7 +182,7 @@ MR/环境分支、提交规则、流水线和 Client 触发条件均是仓库数
 | `runtimeFile` | `.agents/runtime/yunxiao-release-mr.json` | 当前分支和 MR 的运行状态，必须是项目内相对路径并被 Git 忽略。 |
 | `commentsFile` | `.agents/runtime/yunxiao-release-comments.md` | MR 评论处理记录，必须是项目内相对路径并被 Git 忽略。 |
 | `validationCommands` | 配置必填 | 创建 MR 和合并前准备阶段执行的最低验证命令。根据项目规则、CI 和现有脚本配置，必须是非空数组；全部命令会纳入对应流程的一次总确认。 |
-| `environments` | `{}` | 统一环境发布配置。每个环境显式声明目标分支和有序步骤；支持 `promote-branch`、`pipeline`、`webhook`、`manual-link`。`pipeline.stage` 只允许 `frontend-client-deploy`、`backend-client-package`、`backend-server-deploy`；可用 `candidates` 声明等价流水线并由 Planner 均衡选择。 |
+| `environments` | `{}` | 统一环境发布配置。每个环境显式声明目标分支和有序步骤；支持 `promote-branch`、`pipeline`、`webhook`、`manual-link`。`pipeline.stage` 只允许 `frontend-client-deploy`、`backend-client-package`、`backend-server-deploy`；可用 `candidates` 声明等价流水线并由 Planner 均衡选择。项目配置缺省 `environments` 时，整块回退读取全局同仓库项的 `environments`（不合并）。 |
 | `testDeployments` | `[]` | 已发布旧格式，继续兼容；读取时转换为 `environments`，新配置不再使用。 |
 
 ## 成员身份与 Token
