@@ -1,7 +1,7 @@
 {
   "name": "yunxiao-release",
-  "version": "0.10.2",
-  "description": "Codex 和 Claude Code 的云效单 MR 与环境发布插件安装器。",
+  "version": "1.0.0",
+  "description": "跨端通用的云效单 MR 与环境发布 CLI 及共享 Skills（支持 Codex、Gemini / Antigravity、Claude Code 和 Orca）。",
   "type": "module",
   "scripts": {
     "test": "bash ./test.sh"
@@ -10,13 +10,11 @@
     "yunxiao-release": "bin/yunxiao-release.mjs"
   },
   "files": [
-    ".agents/",
-    ".claude-plugin/",
     "bin/",
-    "plugins/",
+    "scripts/",
+    "skills/",
+    "references/",
     "install.sh",
-    "install-codex.sh",
-    "install-claude.sh",
     "README.md",
     "LICENSE"
   ],

@@ -1,5 +1,0 @@
-{
-  "mcpServers": {
-    "yunxiao": { "command": "./scripts/yunxiao-mcp-proxy.mjs", "cwd": "." }
-  }
-}
