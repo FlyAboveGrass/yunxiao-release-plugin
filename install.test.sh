@@ -6,8 +6,8 @@ readonly ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_DIR"' EXIT
 
-# 1. 校验版本号、旧插件壳已彻底清理及 7 个共享 Skills 结构完整性。
-node -e 'const pkg=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(pkg.version!=="1.0.0") process.exit(1);' "$ROOT_DIR/package.json"
+# 1. 校验版本号格式、旧插件壳已彻底清理及 7 个共享 Skills 结构完整性。
+readonly EXPECTED_VERSION="$(node -e 'const pkg=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(!/^\d+\.\d+\.\d+$/.test(pkg.version)) process.exit(1); console.log(pkg.version);' "$ROOT_DIR/package.json")"
 
 for removed_path in \
   "$ROOT_DIR/.agents" \
@@ -67,13 +67,13 @@ install_output="$(
   bash "$ROOT_DIR/install.sh"
 )"
 
-grep -Fq 'yunxiao-release v1.0.0 已安装' <<<"$install_output"
+grep -Fq "yunxiao-release v${EXPECTED_VERSION} 已安装" <<<"$install_output"
 grep -Fq '不在当前 PATH 中' <<<"$install_output"
 grep -Fq '检测到 YUNXIAO_ACCESS_TOKEN 已配置' <<<"$install_output"
 
 [[ -L "$FAKE_HOME/.local/bin/yunxiao-release" ]]
 [[ ! -e "$FAKE_HOME/.claude" ]]
-[[ "$("$FAKE_HOME/.local/bin/yunxiao-release" --version)" == '1.0.0' ]]
+[[ "$("$FAKE_HOME/.local/bin/yunxiao-release" --version)" == "$EXPECTED_VERSION" ]]
 for skill_name in "${EXPECTED_SKILLS[@]}"; do
   [[ -f "$FAKE_HOME/.agents/skills/$skill_name/SKILL.md" ]]
 done

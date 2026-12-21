@@ -1,4 +1,4 @@
-# Yunxiao Release (`v1.0.0`)
+# Yunxiao Release (`v1.0.1`)
 
 跨端通用的阿里云云效单 MR 与环境发布 **CLI + 共享 Skills** 工具集，原生支持 **Codex、Gemini / Antigravity、Claude Code 和 Orca**，零第三方依赖（纯 Node.js 20+）。
 
@@ -105,7 +105,7 @@ yunxiao-release mcp tools [--name <tool>] [--names-only] [--raw]  # 列出云效
 yunxiao-release mcp call <tool> [--json '<json>' | --json-file <path|->] [--raw]  # 调用官方 MCP 工具
 yunxiao-release token [--check]                                   # 配置或检查全局 Token
 yunxiao-release member                                            # 通过 stdin 写入用户级成员配置
-yunxiao-release configure [--ignore-only]                         # 初始化项目配置或仅配置本地忽略规则
+yunxiao-release configure [--ignore-only]                         # 初始化项目配置或仅双写全局与项目 Git 忽略规则
 yunxiao-release global [--init|--check|apply]                     # 初始化、校验或写入全局配置
 yunxiao-release migrate-global <args>                             # 迁移并核实拆分全局配置
 yunxiao-release state <check|upsert|current> <args>               # 检查或读写 MR 运行状态
@@ -155,9 +155,9 @@ yunxiao-release uninstall                                         # 卸载 CLI �
 项目级文件位置：
 
 - `.agents/yunxiao-release.json`：随仓库提交的共享配置（兼容读取旧 `.codex/yunxiao-release.json`）
-- `.agents/yunxiao-release.local.json`：项目级成员身份覆盖（Git 忽略）
-- `.agents/runtime/yunxiao-release-mr.json`：MR 运行状态（Git 忽略）
-- `.agents/runtime/yunxiao-release-comments.md`：MR 评论工作文档（Git 忽略）
+- `.agents/yunxiao-release.local.json`：项目级成员身份覆盖（双写 Git 全局忽略与项目 `.gitignore`）
+- `.agents/runtime/yunxiao-release-mr.json`：MR 运行状态（双写 Git 全局忽略与项目 `.gitignore`）
+- `.agents/runtime/yunxiao-release-comments.md`：MR 评论工作文档（双写 Git 全局忽略与项目 `.gitignore`）
 
 运行时与安装文件位置：
 

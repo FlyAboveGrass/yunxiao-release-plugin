@@ -1,6 +1,6 @@
 {
   "name": "yunxiao-release",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "跨端通用的云效单 MR 与环境发布 CLI 及共享 Skills（支持 Codex、Gemini / Antigravity、Claude Code 和 Orca）。",
   "type": "module",
   "scripts": {
