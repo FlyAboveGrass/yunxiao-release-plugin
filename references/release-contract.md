@@ -28,7 +28,7 @@
 - `displayName`、`userId` 均由成员交互输入；`userId` 必须与 `get_current_user` 返回值精确一致后才能写入。
 - `feishuId` 可选，不参与云效身份认证，禁止写入项目共享配置或日志。
 - 身份字段以项目成员配置优先；项目文件缺失时读取用户级成员 JSON。`feishuId` 单独按“项目值优先、缺失则回退用户值”解析。旧 Codex `.env` 中的 `YUNXIAO_DISPLAY_NAME` 和 `YUNXIAO_USER_ID` 仅作为迁移期兼容读取。
-- 项目存储由 `localConfigFile` 指定项目内相对路径并必须被 Git 忽略；用户级存储使用 XDG 配置路径，对 Codex、Gemini / Antigravity、Claude Code、Orca 和多个 worktree 生效。
+- 项目存储由 `localConfigFile` 指定项目内相对路径并由插件双写到 Git 全局忽略文件（优先 `core.excludesFile`，未配置时回退 `${XDG_CONFIG_HOME:-~/.config}/git/ignore`）与项目 `.gitignore`（保留项目原有忽略规则）；用户级存储使用 XDG 配置路径，对 Codex、Gemini / Antigravity、Claude Code、Orca 和多个 worktree 生效。
 - `tokenSource` 不再持久化，固定按 `environment` 处理；旧项目文件中的该字段兼容但忽略。
 - 切换 Token 或云效账号后必须重新验证身份并更新成员配置。
 

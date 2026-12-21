@@ -26,7 +26,7 @@ description: 初始化、更新或检查任意 Git 项目的云效发版配置�
 8. 表单返回后统一校验所有字段。缺失或无法唯一匹配时一次性列出全部问题并停止；`feishuId` 留空时不写入，不要求输入 `tokenSource`。
 9. 通过 `yunxiao-release mcp call` 调用当前用户、组织、仓库和目标分支的只读工具验证认证与配置；用户输入的 ID 必须与 `get_current_user` 返回的 `userId` 精确一致。
 10. 检查评审人配置并逐个核对成员身份、组织和启用状态；名称无法唯一映射到 ID 时停止。
-11. 写入前只展示摘要：配置范围、默认字段数、仓库总数、成功匹配数、待处理问题数和实际目标路径；不展示完整配置、Token、`feishuId` 或全部仓库明细。获得一次确认后，全局配置通过 stdin 交给 `yunxiao-release global apply`，项目配置通过 `yunxiao-release configure` 或完整写入项目共享配置；已命中全局仓库配置时只运行 `yunxiao-release configure --ignore-only` 配置项目本地状态忽略规则，不创建 `.agents/yunxiao-release.json`；不得同时创建项目配置和同仓库的全局仓库项。用户级成员配置通过 stdin 交给 `yunxiao-release member` 安全写入。
+11. 写入前只展示摘要：配置范围、默认字段数、仓库总数、成功匹配数、待处理问题数和实际目标路径；不展示完整配置、Token、`feishuId` 或全部仓库明细。获得一次确认后，全局配置通过 stdin 交给 `yunxiao-release global apply`，项目配置通过 `yunxiao-release configure` 或完整写入项目共享配置；已命中全局仓库配置时只运行 `yunxiao-release configure --ignore-only` 将本地状态忽略规则双写到 Git 全局忽略文件（优先 `core.excludesFile`，未配置时回退 `${XDG_CONFIG_HOME:-~/.config}/git/ignore`）与项目 `.gitignore`（保留项目原有规则，不创建 `.agents/yunxiao-release.json`）；不得同时创建项目配置和同仓库的全局仓库项。用户级成员配置通过 stdin 交给 `yunxiao-release member` 安全写入。
 12. `tokenSource` 固定视为 `environment`，不写入新配置；旧项目文件存在该字段时忽略。
 13. 输出配置来源、写入摘要、当前仓库匹配结果、项目配置状态、成员与权限验证结果；不得回显完整导入内容或敏感原值。工具不自动迁移或删除项目配置；只有用户明确要求迁移并确认全局条目完整后，才移除原项目共享配置。
 

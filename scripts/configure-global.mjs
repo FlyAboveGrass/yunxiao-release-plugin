@@ -13,6 +13,7 @@ import {
   resolveGlobalRepositoriesPath,
 } from './global-config.mjs';
 import { validateGlobalConfiguration } from './release-configuration.mjs';
+import { updateGlobalGitignore } from './configure-project.mjs';
 
 const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
 
@@ -43,6 +44,7 @@ export const initializeGlobalConfig = (env = process.env) => {
   }
   if (!existsSync(defaultsPath)) writeJsonAtomic(defaultsPath, { schemaVersion: 1, ...current.defaults });
   if (!existsSync(repositoriesPath)) writeJsonAtomic(repositoriesPath, { schemaVersion: 1, repositories: current.repositories });
+  updateGlobalGitignore(undefined, env);
   return { source: 'split', defaultsPath, repositoriesPath };
 };
 
@@ -64,6 +66,7 @@ export const applyGlobalConfig = (payload, env = process.env) => {
   });
   writeJsonAtomic(resolveGlobalDefaultsPath(env), { schemaVersion: 1, ...defaults });
   writeJsonAtomic(resolveGlobalRepositoriesPath(env), { schemaVersion: 1, repositories });
+  updateGlobalGitignore(undefined, env);
   return { defaultFieldCount: Object.keys(defaults).length, repositoryCount: Object.keys(repositories).length };
 };
 

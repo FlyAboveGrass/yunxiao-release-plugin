@@ -2,6 +2,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readGlobalProjectConfig } from './global-config.mjs';
@@ -28,7 +29,12 @@ export const buildConfig = ({ reviewMode: _reviewMode, ...existing } = {}) => ({
 
 const toIgnoreRule = (file) => `/${file.replaceAll('\\', '/')}`;
 
-const getPrivateRules = (config) => {
+const buildGitEnv = (env = process.env) => ({
+  PATH: process.env.PATH ?? '',
+  ...env,
+});
+
+const getPrivateRules = (config = defaultConfig) => {
   const runtimeRules =
     config.runtimeFile === defaultConfig.runtimeFile && config.commentsFile === defaultConfig.commentsFile
       ? ['/.agents/runtime/']
@@ -36,21 +42,63 @@ const getPrivateRules = (config) => {
   return [toIgnoreRule(config.localConfigFile), ...runtimeRules];
 };
 
-const isIgnored = (rootDir, file) => {
-  const result = spawnSync('git', ['check-ignore', '--no-index', '--quiet', '--', file], { cwd: rootDir });
+const isIgnored = (rootDir, file, env = process.env) => {
+  const result = spawnSync('git', ['check-ignore', '--no-index', '--quiet', '--', file], {
+    cwd: rootDir,
+    env: buildGitEnv(env),
+  });
   if (result.status === 0) return true;
   if (result.status === 1) return false;
   throw new Error(`无法检查 Git 忽略规则: ${result.stderr?.toString().trim() || 'git check-ignore 执行失败'}`);
 };
 
-// 普通项目只忽略本地状态；已有 .agents 整体规则时才放行共享配置，并归一化插件管理的规则。
-const updateGitignore = (rootDir, config) => {
+// 解析 Git 全局忽略文件路径：优先读取 core.excludesFile，未配置时回退 Git 原生 XDG 路径。
+export const resolveGlobalGitignorePath = (env = process.env) => {
+  const gitEnv = buildGitEnv(env);
+  const result = spawnSync('git', ['config', '--global', '--path', '--get', 'core.excludesFile'], {
+    env: gitEnv,
+    encoding: 'utf8',
+  });
+  if (result.status === 0) {
+    const configured = result.stdout.trim();
+    if (configured) return resolve(configured);
+  }
+  const homeDir = env.HOME || homedir();
+  const xdgConfigHome =
+    env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME)
+      ? env.XDG_CONFIG_HOME
+      : resolve(homeDir, '.config');
+  return resolve(xdgConfigHome, 'git/ignore');
+};
+
+// 将插件管理的私有状态忽略规则幂等写入 Git 全局忽略文件，保留用户已有规则。
+export const updateGlobalGitignore = (config = defaultConfig, env = process.env) => {
+  const filePath = resolveGlobalGitignorePath(env);
+  const current = existsSync(filePath) ? readFileSync(filePath, 'utf8') : '';
+  const currentLines = current ? current.split(/\r?\n/) : [];
+  const rules = getPrivateRules(config);
+  const managedRules = new Set(rules);
+  const retainedLines = currentLines.filter(
+    (rule, index) => !managedRules.has(rule) || currentLines.indexOf(rule) === index,
+  );
+  const missing = rules.filter((rule) => !retainedLines.includes(rule));
+  const removedRules = retainedLines.length !== currentLines.length;
+  if (!missing.length && !removedRules && existsSync(filePath)) return filePath;
+  mkdirSync(dirname(filePath), { recursive: true });
+  const prefix = retainedLines.join('\n').trimEnd();
+  const next = `${prefix ? `${prefix}\n` : ''}${missing.join('\n')}${missing.length ? '\n' : ''}`;
+  writeFileSync(filePath, next);
+  return filePath;
+};
+
+// 普通项目在 .gitignore 中写入私有忽略并保留原有规则；已有 .agents 整体规则时放行共享配置并归一化插件管理的规则。
+const updateGitignore = (rootDir, config = defaultConfig, env = process.env) => {
   const filePath = resolve(rootDir, '.gitignore');
   const current = existsSync(filePath) ? readFileSync(filePath, 'utf8') : '';
   const currentLines = current.split(/\r?\n/);
   const privateRules = getPrivateRules(config);
   const hasAgentsWildcard = currentLines.includes('/.agents/*');
-  const rules = hasAgentsWildcard || isIgnored(rootDir, projectConfigPath)
+  const rules = hasAgentsWildcard || isIgnored(rootDir, projectConfigPath, env)
     ? ['!/.agents/', '/.agents/*', `!/${projectConfigPath}`, ...privateRules.filter((rule) => !rule.startsWith('/.agents/'))]
     : privateRules;
   const generatedPrivateRules = new Set([
@@ -64,10 +112,27 @@ const updateGitignore = (rootDir, config) => {
   });
   const missing = rules.filter((rule) => !retainedLines.includes(rule));
   const removedRules = retainedLines.length !== currentLines.length;
-  if (!missing.length && !removedRules) return;
+  if (!missing.length && !removedRules) return filePath;
   const prefix = retainedLines.join('\n').trimEnd();
   const next = `${prefix ? `${prefix}\n` : ''}${missing.join('\n')}${missing.length ? '\n' : ''}`;
   writeFileSync(filePath, next);
+  return filePath;
+};
+
+// 双写私有忽略规则：同时写入 Git 全局忽略文件与项目 .gitignore，确保本机跨仓及全团队协作均生效。
+const updateAllGitignores = (rootDir, config = defaultConfig, env = process.env) => {
+  const globalIgnorePath = updateGlobalGitignore(config, env);
+  const projectIgnorePath = updateGitignore(rootDir, config, env);
+  return { globalIgnorePath, projectIgnorePath };
+};
+
+// 写入本地状态文件前确保私有路径已被 Git 忽略；未忽略时自动补齐全局忽略（避免在 state upsert 阶段意外弄脏 .gitignore）。
+export const ensurePrivatePathsIgnored = (rootDir, config = defaultConfig, env = process.env) => {
+  if (!existsSync(resolve(rootDir, '.git'))) return null;
+  const pathsToCheck = [config.localConfigFile, config.runtimeFile, config.commentsFile].filter(Boolean);
+  const allIgnored = pathsToCheck.every((file) => isIgnored(rootDir, file, env));
+  if (allIgnored) return null;
+  return updateGlobalGitignore(config, env);
 };
 
 // 同时校验词法路径和已存在父路径的真实位置，阻止绝对路径、穿越和符号链接逃逸。
@@ -97,13 +162,13 @@ const validateProjectPaths = (rootDir, config) => {
   validateProjectPath(rootDir, '.gitignore', 'gitignoreFile');
 };
 
-// 先确保私有路径被忽略，再原子替换共享配置，失败时保留旧配置。
-export const writeProjectConfig = (rootDir, config) => {
+// 先双写全局与项目 .gitignore 忽略私有路径，再原子替换共享配置，失败时保留旧配置。
+export const writeProjectConfig = (rootDir, config, env = process.env) => {
   if (!existsSync(resolve(rootDir, '.git'))) throw new Error(`当前目录不是 Git 仓库：${rootDir}`);
   validateProjectPaths(rootDir, config);
   const filePath = resolve(rootDir, projectConfigPath);
   mkdirSync(dirname(filePath), { recursive: true });
-  updateGitignore(rootDir, config);
+  updateAllGitignores(rootDir, config, env);
   const temporaryPath = `${filePath}.tmp`;
   try {
     writeFileSync(temporaryPath, `${JSON.stringify(config, null, 2)}\n`);
@@ -115,10 +180,11 @@ export const writeProjectConfig = (rootDir, config) => {
   return filePath;
 };
 
-export const configurePrivatePaths = (rootDir) => {
+// 同时将默认私有状态路径写入 Git 全局忽略文件与当前仓库 .gitignore。
+export const configurePrivatePaths = (rootDir, env = process.env) => {
   if (!existsSync(resolve(rootDir, '.git'))) throw new Error(`当前目录不是 Git 仓库：${rootDir}`);
   validateProjectPaths(rootDir, defaultConfig);
-  updateGitignore(rootDir, defaultConfig);
+  return updateAllGitignores(rootDir, defaultConfig, env);
 };
 
 // 迁移前统一检查冲突，禁止在两份本地状态之间猜测应采用哪一份。
@@ -141,11 +207,11 @@ export const configureProject = (rootDir, env = process.env) => {
   if (existsSync(configPath) && existsSync(legacyConfigPath)) {
     throw new Error('新旧项目共享配置同时存在，请确认保留哪一份后重试');
   }
-  // 已登记在用户级全局仓库配置中的项目直接复用全局来源，不再新增项目共享文件。
+  // 已登记在用户级全局仓库配置中的项目直接复用全局来源，仅双写忽略规则，不再新增项目共享文件。
   if (!existsSync(configPath) && !existsSync(legacyConfigPath)) {
     const global = readGlobalProjectConfig(rootDir, env);
     if (global.repositoryKey) {
-      configurePrivatePaths(rootDir);
+      configurePrivatePaths(rootDir, env);
       return null;
     }
   }
@@ -158,15 +224,15 @@ export const configureProject = (rootDir, env = process.env) => {
   const config = buildConfig(migrated);
   const migrations = getLegacyMigrations(rootDir, existing, config);
   const writeConfig = () => {
-    const result = writeProjectConfig(rootDir, config);
+    const result = writeProjectConfig(rootDir, config, env);
     if (sourcePath === legacyConfigPath && existsSync(legacyConfigPath)) rmSync(legacyConfigPath);
     return result;
   };
   if (migrations.length === 0) return writeConfig();
 
-  updateGitignore(rootDir, config);
+  updateAllGitignores(rootDir, config, env);
   for (const { targetPath } of migrations) {
-    if (!isIgnored(rootDir, relative(rootDir, targetPath))) throw new Error(`迁移目标未被 Git 忽略: ${targetPath}`);
+    if (!isIgnored(rootDir, relative(rootDir, targetPath), env)) throw new Error(`迁移目标未被 Git 忽略: ${targetPath}`);
   }
   const moved = [];
   try {
@@ -185,18 +251,18 @@ export const configureProject = (rootDir, env = process.env) => {
 
 const main = () => {
   if (process.argv.includes('--help')) {
-    console.log(`Usage: node configure-project.mjs [--ignore-only]\n\n默认生成 ${projectConfigPath}；--ignore-only 只配置本地状态忽略规则。`);
+    console.log(`Usage: node configure-project.mjs [--ignore-only]\n\n默认生成 ${projectConfigPath}；--ignore-only 将本地状态路径双写到 Git 全局忽略文件与项目 .gitignore。`);
     return;
   }
   if (process.argv[2] === '--ignore-only' && process.argv.length === 3) {
-    configurePrivatePaths(process.cwd());
-    console.log('项目本地状态忽略规则已配置');
+    const { globalIgnorePath, projectIgnorePath } = configurePrivatePaths(process.cwd());
+    console.log(`Git 忽略规则已双写：全局 ${globalIgnorePath}，项目 ${projectIgnorePath}`);
     return;
   }
   if (process.argv.length > 2) throw new Error('configure-project 仅接受 --ignore-only');
   const filePath = configureProject(process.cwd());
   if (filePath) console.log(`项目配置已写入 ${filePath}`);
-  else console.log('当前仓库已配置在全局仓库配置中，跳过创建项目配置文件');
+  else console.log('当前仓库已配置在全局仓库配置中，已双写全局与项目 Git 忽略规则并跳过创建项目配置文件');
 };
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

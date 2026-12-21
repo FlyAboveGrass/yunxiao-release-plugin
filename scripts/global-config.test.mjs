@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 
 import { normalizeRemoteUrl, readGlobalProjectConfig, resolveGlobalDefaultsPath, resolveGlobalRepositoriesPath } from './global-config.mjs';
 import { applyGlobalConfig, initializeGlobalConfig } from './configure-global.mjs';
+import { resolveGlobalGitignorePath } from './configure-project.mjs';
 import { validateGlobalConfiguration } from './release-configuration.mjs';
 import { readProjectConfig } from './release-state.mjs';
 
@@ -18,8 +19,13 @@ execFileSync('git', ['init'], { cwd: root, stdio: 'ignore' });
 execFileSync('git', ['remote', 'add', 'origin', 'git@codeup.aliyun.com:example/service.git'], { cwd: root });
 mkdirSync(resolve(configHome, 'yunxiao-release'), { recursive: true });
 const emptyRoot = mkdtempSync(resolve(tmpdir(), 'yunxiao-global-empty-'));
-const emptyEnv = { HOME: emptyRoot, XDG_CONFIG_HOME: resolve(emptyRoot, 'config') };
+const emptyEnv = { HOME: emptyRoot, XDG_CONFIG_HOME: resolve(emptyRoot, 'config'), GIT_CONFIG_GLOBAL: resolve(emptyRoot, '.gitconfig') };
+writeFileSync(emptyEnv.GIT_CONFIG_GLOBAL, '');
 initializeGlobalConfig(emptyEnv);
+assert.equal(
+  readFileSync(resolveGlobalGitignorePath(emptyEnv), 'utf8'),
+  '/.agents/yunxiao-release.local.json\n/.agents/runtime/\n',
+);
 assert.deepEqual(applyGlobalConfig({
   defaults: { organizationId: 'org-2' },
   repositories: { 'codeup.aliyun.com/group/repo': { repositoryId: '2' } },
@@ -39,7 +45,8 @@ assert.throws(() => applyGlobalConfig({
 }, inheritedEnv), /全局默认配置不能包含仓库差异字段/);
 
 const legacyRoot = mkdtempSync(resolve(tmpdir(), 'yunxiao-global-legacy-'));
-const legacyEnv = { HOME: legacyRoot, XDG_CONFIG_HOME: resolve(legacyRoot, 'config') };
+const legacyEnv = { HOME: legacyRoot, XDG_CONFIG_HOME: resolve(legacyRoot, 'config'), GIT_CONFIG_GLOBAL: resolve(legacyRoot, '.gitconfig') };
+writeFileSync(legacyEnv.GIT_CONFIG_GLOBAL, '');
 mkdirSync(resolve(legacyEnv.XDG_CONFIG_HOME, 'yunxiao-release'), { recursive: true });
 writeFileSync(resolve(legacyEnv.XDG_CONFIG_HOME, 'yunxiao-release/projects.json'), `${JSON.stringify({
   defaults: { organizationId: 'legacy-org' },

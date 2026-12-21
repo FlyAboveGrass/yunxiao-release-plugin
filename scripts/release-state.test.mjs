@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
+import { resolveGlobalGitignorePath } from './configure-project.mjs';
 import { checkConfig, getCurrentMr, readProjectConfig, upsertMr } from './release-state.mjs';
 
 const writeJson = (filePath, value) => {
@@ -108,6 +110,30 @@ const run = () => {
     createdAt: '2026-07-16T02:00:00.000Z',
   });
   assert.equal(getCurrentMr(rootDir, 'feature/example').mrId, '11');
+
+  // 真实 Git 仓库中首次 upsertMr 时自动写入全局 Git 忽略规则，不修改仓库 .gitignore。
+  const gitStateRoot = mkdtempSync(resolve(tmpdir(), 'yunxiao-release-state-git-'));
+  const gitHome = resolve(gitStateRoot, 'home');
+  const gitXdg = resolve(gitHome, 'xdg-config');
+  mkdirSync(gitXdg, { recursive: true });
+  const gitConfigFile = resolve(gitHome, '.gitconfig');
+  writeFileSync(gitConfigFile, '');
+  const gitStateEnv = { ...process.env, HOME: gitHome, XDG_CONFIG_HOME: gitXdg, GIT_CONFIG_GLOBAL: gitConfigFile };
+  execFileSync('git', ['init'], { cwd: gitStateRoot, stdio: 'ignore' });
+  mkdirSync(resolve(gitStateRoot, '.agents'), { recursive: true });
+  writeJson(resolve(gitStateRoot, '.agents/yunxiao-release.json'), baseConfig);
+  upsertMr(gitStateRoot, baseRecord, gitStateEnv);
+  assert.equal(existsSync(resolve(gitStateRoot, '.gitignore')), false);
+  assert.equal(
+    readFileSync(resolveGlobalGitignorePath(gitStateEnv), 'utf8'),
+    '/.agents/yunxiao-release.local.json\n/.agents/runtime/\n',
+  );
+  assert.equal(
+    spawnSync('git', ['check-ignore', '.agents/runtime/yunxiao-release-mr.json'], { cwd: gitStateRoot, env: gitStateEnv }).status,
+    0,
+  );
+  rmSync(gitStateRoot, { recursive: true, force: true });
+
   writeJson(resolve(agentsDir, 'yunxiao-release.json'), {
     ...baseConfig,
     runtimeFile: '../outside.json',

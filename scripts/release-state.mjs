@@ -5,6 +5,7 @@ import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { normalizeMember, readUserMember, resolveUserMemberPath } from './configure-member.mjs';
+import { ensurePrivatePathsIgnored } from './configure-project.mjs';
 import {
   releaseConfigurationAsLegacyProjectConfig,
   resolveReleaseConfiguration,
@@ -113,12 +114,13 @@ const normalizeRecord = (record) => {
 };
 
 // 同一 MR 按 mrId 原位更新，其他 MR 按创建时间排序，保证重复执行不会追加重复记录。
-export const upsertMr = (rootDir, rawRecord) => {
-  const config = readProjectConfig(rootDir);
+export const upsertMr = (rootDir, rawRecord, env = process.env) => {
+  const config = readProjectConfig(rootDir, env);
   const record = normalizeRecord(rawRecord);
   if (record.targetBranch !== config.targetBranch) {
     fail(`MR 目标分支必须是 ${config.targetBranch}，当前为 ${record.targetBranch}`);
   }
+  ensurePrivatePathsIgnored(rootDir, config, env);
   const { state, statePath } = getState(rootDir, config);
   const branchRecords = state.branches[record.sourceBranch] ?? [];
   const existingIndex = branchRecords.findIndex(({ mrId }) => String(mrId) === record.mrId);

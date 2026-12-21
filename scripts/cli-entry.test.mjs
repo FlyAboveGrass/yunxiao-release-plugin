@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -120,13 +120,25 @@ const run = () => {
 
     const cliProject = resolve(rootDir, 'cli-project');
     execFileSync('git', ['init', cliProject], { stdio: 'ignore' });
-    const configureIgnoreResult = spawnSync('node', [cliSymlink, 'configure', '--ignore-only'], { cwd: cliProject, encoding: 'utf8', env });
+    const isolatedGitConfig = resolve(rootDir, '.gitconfig');
+    writeFileSync(isolatedGitConfig, '');
+    const cliEnv = { ...env, GIT_CONFIG_GLOBAL: isolatedGitConfig };
+    const configureIgnoreResult = spawnSync('node', [cliSymlink, 'configure', '--ignore-only'], { cwd: cliProject, encoding: 'utf8', env: cliEnv });
     assert.equal(configureIgnoreResult.status, 0, configureIgnoreResult.stderr);
     assert.equal(existsSync(resolve(cliProject, '.agents/yunxiao-release.json')), false);
+    assert.equal(
+      readFileSync(resolve(cliProject, '.gitignore'), 'utf8'),
+      '/.agents/yunxiao-release.local.json\n/.agents/runtime/\n',
+    );
+    assert.equal(spawnSync('git', ['check-ignore', '.agents/runtime/yunxiao-release-mr.json'], { cwd: cliProject, env: cliEnv }).status, 0);
 
-    const configureResult = spawnSync('node', [cliSymlink, 'configure'], { cwd: cliProject, encoding: 'utf8', env });
+    const configureResult = spawnSync('node', [cliSymlink, 'configure'], { cwd: cliProject, encoding: 'utf8', env: cliEnv });
     assert.equal(configureResult.status, 0, configureResult.stderr);
     assert.equal(JSON.parse(readFileSync(resolve(cliProject, '.agents/yunxiao-release.json'))).targetBranch, undefined);
+    assert.equal(
+      readFileSync(resolve(cliProject, '.gitignore'), 'utf8'),
+      '/.agents/yunxiao-release.local.json\n/.agents/runtime/\n',
+    );
 
     console.log('cli entry self-test passed');
   } finally {

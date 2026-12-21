@@ -19,7 +19,7 @@ Usage:
   yunxiao-release mcp call <tool> [--json '<json>' | --json-file <path|->]  调用云效官方 MCP 工具
   yunxiao-release token [--check]                            配置或检查全局 Token
   yunxiao-release member                                     通过 stdin 写入用户级成员配置
-  yunxiao-release configure [--ignore-only]                  初始化项目配置或本地忽略规则
+  yunxiao-release configure [--ignore-only]                  初始化项目配置或双写全局与项目 Git 忽略规则
   yunxiao-release global [--init|--check|apply]              初始化、检查或写入全局配置
   yunxiao-release migrate-global <args>                      迁移并核实拆分全局配置
   yunxiao-release state <check|upsert|current> <args>        检查或读写 MR 运行状态
